@@ -55,3 +55,10 @@ pnpm dev
 ```
 
 The original Make environment starts the dev server automatically; outside Make, use the command above.
+
+## Dither kit (libraries.dev style)
+
+`/?kit=dither` opens `src/Dither.tsx`: the same banner and covers redrawn in the libraries.dev
+look (dark ground, frosted cards) with the `voice-glow` dither (MIT, Jakub Antalik) as the
+colourful accent. The glow is a canvas, so export with `node render-dither.cjs <outdir> 2`
+while `pnpm dev` runs; the in-app SVG exporter does not apply to this kit.
