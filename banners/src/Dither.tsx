@@ -338,9 +338,9 @@ type Cover = typeof covers[number];
 const CW = 936, CH = 488;
 const boxOf = (c: Cover) => ({ x: (CW - c.w) / 2, y: (CH - c.h) / 2, w: c.w, h: c.h });
 
-function Logo({ c }: { c: Cover }) {
+function Logo({ c, dy = 0 }: { c: Cover; dy?: number }) {
   const b = boxOf(c);
-  const pos = { position: 'absolute', left: b.x, top: b.y, width: b.w, height: b.h, display: 'block', filter: 'invert(1) brightness(0.95)' } as const;
+  const pos = { position: 'absolute', left: b.x, top: b.y + dy, width: b.w, height: b.h, display: 'block', filter: 'invert(1) brightness(0.95)' } as const;
   return c.crop
     ? <svg viewBox={c.crop.join(' ')} style={{ ...pos, mixBlendMode: 'screen' }} role="img" aria-label={c.name}><image href={`/assets/${c.file}`} width="936" height="488" /></svg>
     : <img src={`/assets/${c.file}`} style={pos} alt={c.name} />;
@@ -530,6 +530,104 @@ export function CoverRain({ index, mode }: { index: number; mode: 'behind' | 'sh
   );
 }
 
+/* ---------- Card: the logo in an Apple-style continuous-corner card, dither beams along its edge ---------- */
+
+// Continuous (squircle) corners: each corner is a superellipse quadrant spread over 1.5× the radius,
+// so curvature eases in instead of jumping like a circular arc. One polyline drives both the SVG
+// outline and the dither, so they match exactly.
+function squircle(x: number, y: number, w: number, h: number, R: number, n = 4.6, per = 40) {
+  const E = Math.min(R * 1.5, w / 2, h / 2);
+  const corners = [
+    { cx: x + w - E, cy: y + E, sx: 1, sy: -1, a0: 0 },          // top-right
+    { cx: x + w - E, cy: y + h - E, sx: 1, sy: 1, a0: 1 },       // bottom-right
+    { cx: x + E, cy: y + h - E, sx: -1, sy: 1, a0: 2 },          // bottom-left
+    { cx: x + E, cy: y + E, sx: -1, sy: -1, a0: 3 },             // top-left
+  ];
+  const pts: [number, number][] = [];
+  corners.forEach(c => {
+    for (let i = 0; i <= per; i++) {
+      const q = (i / per) * Math.PI / 2;
+      const ux = Math.pow(Math.sin(q), 2 / n), uy = Math.pow(Math.cos(q), 2 / n);
+      // order so the outline runs clockwise: TR (top→right), BR (right→bottom), BL (bottom→left), TL (left→top)
+      const [px, py] = c.a0 === 0 ? [ux, uy] : c.a0 === 1 ? [uy, ux] : c.a0 === 2 ? [ux, uy] : [uy, ux];
+      pts.push([c.cx + c.sx * px * E, c.cy + c.sy * py * E]);
+    }
+  });
+  const len: number[] = [0];
+  for (let i = 1; i <= pts.length; i++) {
+    const a = pts[i - 1], b = pts[i % pts.length];
+    len.push(len[i - 1] + Math.hypot(b[0] - a[0], b[1] - a[1]));
+  }
+  const d = 'M' + pts.map(p => `${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join('L') + 'Z';
+  return { pts, len, total: len[pts.length], d };
+}
+
+const CARD = { w: 640, h: 300, R: 40 };
+const cardBox = () => ({ x: (CW - CARD.w) / 2, y: (CH - CARD.h) / 2 + 6, w: CARD.w, h: CARD.h });
+
+function cardBeamField(seed: number): Field {
+  const b = cardBox();
+  const sq = squircle(b.x, b.y, b.w, b.h, CARD.R);
+  // densify: sample the outline every ~1.5 px with its arc position
+  const samples: { x: number; y: number; t: number }[] = [];
+  for (let i = 0; i < sq.pts.length; i++) {
+    const a = sq.pts[i], c = sq.pts[(i + 1) % sq.pts.length], seg = sq.len[i + 1] - sq.len[i];
+    const steps = Math.max(1, Math.ceil(seg / 1.5));
+    for (let j = 0; j < steps; j++) samples.push({ x: a[0] + (c[0] - a[0]) * j / steps, y: a[1] + (c[1] - a[1]) * j / steps, t: sq.len[i] + seg * j / steps });
+  }
+  const G = 12, grid = new Map<string, typeof samples>();
+  samples.forEach(p => { const key = `${Math.floor(p.x / G)},${Math.floor(p.y / G)}`; (grid.get(key) ?? grid.set(key, []).get(key)!).push(p); });
+  const P = sq.total, r = rng(seed);
+  const beams = [{ head: r() * P, len: P * (0.2 + r() * 0.1) }, { head: r() * P, len: P * (0.07 + r() * 0.05) }];
+  const hue = r();
+  const along = (t: number, bm: { head: number; len: number }) => {
+    const d = ((bm.head - t) % P + P) % P;
+    return d < bm.len ? Math.pow(1 - d / bm.len, 1.7) + (d < 4 ? 0.4 : 0) : 0;
+  };
+  let lastT = 0;
+  return {
+    light(x, y) {
+      const gx = Math.floor(x / G), gy = Math.floor(y / G);
+      let best = Infinity, bt = 0;
+      for (let ix = gx - 1; ix <= gx + 1; ix++) for (let iy = gy - 1; iy <= gy + 1; iy++) {
+        const cell = grid.get(`${ix},${iy}`); if (!cell) continue;
+        for (const p of cell) { const dd = (p.x - x) ** 2 + (p.y - y) ** 2; if (dd < best) { best = dd; bt = p.t; } }
+      }
+      if (best > 100) return 0;
+      lastT = bt;
+      const rim = Math.exp(-((Math.sqrt(best) / 3.4) ** 2));
+      return rim * Math.max(0.07, Math.min(1, Math.max(...beams.map(bm => along(bt, bm)))));
+    },
+    color() {
+      const d = ((beams[0].head - lastT) % P + P) % P;
+      return spectrum(hue + d / P * 1.4);
+    },
+  };
+}
+
+export function CoverCard({ index }: { index: number }) {
+  const c = covers[index], b = cardBox();
+  const sq = useMemo(() => squircle(b.x, b.y, b.w, b.h, CARD.R), [b.x, b.y, b.w, b.h]);
+  const build = useMemo(() => () => cardBeamField(seeds[index] * 7 + 3), [index]);
+  const logo = { ...c, w: c.w * 0.92, h: c.h * 0.92 };
+  return (
+    <div data-shot={`cover-0${index + 1}-card`} style={{ width: CW, height: CH, background: ink.ground, position: 'relative', overflow: 'hidden', fontFamily: font, color: ink.text }}>
+      <svg width={CW} height={CH} style={{ position: 'absolute', inset: 0 }} aria-hidden="true">
+        <defs>
+          <radialGradient id={`card-sheen-${index}`} cx="50%" cy="0%" r="90%"><stop offset="0" stopColor="#fff" stopOpacity="0.035" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></radialGradient>
+        </defs>
+        <path d={sq.d} fill="#1b1b1c" />
+        <path d={sq.d} fill={`url(#card-sheen-${index})`} />
+        <path d={sq.d} fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth={1} />
+      </svg>
+      <DitherCanvas width={CW} height={CH} build={build} cell={3} halo={0.7} style={{ left: 0, top: 0 }} />
+      <Logo c={logo} dy={6} />
+      <div style={{ position: 'absolute', left: 44, top: 30, fontSize: 16, color: ink.soft }}>{c.name}</div>
+      <div style={{ position: 'absolute', right: 44, top: 30, fontSize: 16, color: ink.soft }}>{c.what}</div>
+    </div>
+  );
+}
+
 export function CoverDither({ index, variant }: { index: number; variant: 'aura' | 'stream' }) {
   const c = covers[index];
   const build = useMemo(() => () => variant === 'aura' ? auraField(c) : streamField(c, index * 1.7), [c, variant, index]);
@@ -560,6 +658,7 @@ export default function DitherKit() {
       <LinkedInDither variant="labeled" />
       <LinkedInDither variant="stats" />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 936px)', gap: 40 }}>
+        {covers.map((_, i) => <CoverCard key={`cc${i}`} index={i} />)}
         {covers.map((_, i) => <CoverRain key={`rb${i}`} index={i} mode="behind" />)}
         {covers.map((_, i) => <CoverRain key={`rs${i}`} index={i} mode="shelter" />)}
         {covers.map((_, i) => <CoverContour key={`cl${i}`} index={i} mode="letters" />)}
