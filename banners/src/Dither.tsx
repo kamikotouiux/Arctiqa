@@ -17,6 +17,8 @@ const ink = {
   ring: 'inset 0 0 0 1px rgba(44, 47, 54, 0.52), inset 0 0 50px 0 rgba(255, 255, 255, 0.02)',
   text: '#eeeeef',
   muted: '#8b8b8f',
+  // Banner secondary text: brighter than the site's grey so it survives LinkedIn's downscale and compression.
+  soft: '#b9b9bd',
   faint: '#5a5a5f',
 };
 const font = "'Geist', 'Inter', system-ui, sans-serif";
@@ -32,10 +34,10 @@ function Glow({ children, radius, scale = 1, type = 'default' as 'default' | 'pi
 
 /* ---------- LinkedIn banner, 1584 × 396 ---------- */
 
-export function LinkedInDither({ variant }: { variant: 'composer' | 'edge' | 'layers' }) {
+export function LinkedInDither({ variant }: { variant: 'composer' | 'edge' | 'layers' | 'labeled' | 'stats' }) {
   return (
     <div data-shot={`linkedin-${variant}`} style={{ width: 1584, height: 396, background: ink.ground, position: 'relative', overflow: 'hidden', fontFamily: font, color: ink.text }}>
-      {variant === 'edge' ? <EdgeBanner /> : variant === 'layers' ? <LayersBanner /> : <ComposerBanner />}
+      {variant === 'edge' ? <EdgeBanner /> : variant === 'layers' ? <LayersBanner /> : variant === 'labeled' ? <LabeledBanner /> : variant === 'stats' ? <LabeledBanner stats /> : <ComposerBanner />}
     </div>
   );
 }
@@ -121,6 +123,48 @@ function LayersBanner() {
   return <>
     <Copy width={600} />
     <DitherCanvas width={STACK.w} height={STACK.h} build={stackField} cell={3.6} halo={0.8} style={{ left: 1110, top: 20 }} />
+  </>;
+}
+
+
+/* ---------- Layers banner v2: the three plates are labelled, so the graphic proves the offer ---------- */
+
+const mono = "'Geist Mono', ui-monospace, monospace";
+const STACK_LEFT = 1130, STACK_TOP = 20;
+// Left corner of each plate in banner coordinates (see stackField: corner = cx − S, top + S/2 + i·gap).
+const plateCorner = (i: number) => {
+  const top = (STACK.h - (STACK.S + 2 * STACK.gap)) / 2;
+  return { x: STACK_LEFT + STACK.w / 2 - STACK.S, y: STACK_TOP + top + STACK.S / 2 + i * STACK.gap };
+};
+
+function Status() {
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 21, color: ink.soft, letterSpacing: '-0.01em' }}>
+      <span style={{ width: 10, height: 10, background: 'rgb(60, 220, 130)', boxShadow: '0 0 12px rgba(60, 220, 130, 0.7)' }} />
+      Available for new projects
+    </div>
+  );
+}
+
+const STATS = [['7+', 'years'], ['#1', 'on Product Hunt'], ['US · UK · EU', 'teams']];
+
+function LabeledBanner({ stats = false }: { stats?: boolean }) {
+  return <>
+    <div style={{ position: 'absolute', left: 484, top: 0, bottom: 0, width: 520, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+      <div style={{ fontSize: 21, color: ink.soft, marginBottom: 16, letterSpacing: '-0.01em' }}>Design partner for AI &amp; SaaS startups</div>
+      <div style={{ fontSize: 60, lineHeight: 1.03, fontWeight: 500, letterSpacing: '-0.035em' }}>One designer<br />instead of three.</div>
+      <div style={{ marginTop: stats ? 22 : 26 }}><Status /></div>
+      {stats && <div style={{ display: 'flex', gap: 28, marginTop: 18, alignItems: 'baseline' }}>
+        {STATS.map(([n, l]) => <span key={n} style={{ fontSize: 19, color: ink.soft }}><span style={{ color: ink.text, fontWeight: 500 }}>{n}</span> {l}</span>)}
+      </div>}
+    </div>
+    <DitherCanvas width={STACK.w} height={STACK.h} build={stackField} cell={3.6} halo={0.8} style={{ left: STACK_LEFT, top: STACK_TOP }} />
+    {['Product', 'Website', 'Pitch deck'].map((label, i) => {
+      const c = plateCorner(i);
+      return <div key={label} style={{ position: 'absolute', right: 1584 - c.x + 4, top: c.y - 11, height: 22, display: 'flex', alignItems: 'center', gap: 10, fontFamily: mono, fontSize: 16, color: ink.soft, letterSpacing: '0.02em', textTransform: 'uppercase' }}>
+        {label}<span style={{ width: 22, height: 1, background: ink.soft, opacity: 0.6 }} />
+      </div>;
+    })}
   </>;
 }
 
@@ -283,6 +327,8 @@ export default function DitherKit() {
     <div style={{ background: '#0b0b0b', minHeight: '100vh', padding: 40, display: 'flex', flexDirection: 'column', gap: 40, alignItems: 'flex-start' }}>
       <LinkedInDither variant="composer" />
       <LinkedInDither variant="layers" />
+      <LinkedInDither variant="labeled" />
+      <LinkedInDither variant="stats" />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 936px)', gap: 40 }}>
         {covers.map((_, i) => <CoverContour key={`cl${i}`} index={i} mode="letters" />)}
         {covers.map((_, i) => <CoverContour key={`ch${i}`} index={i} mode="hull" />)}
