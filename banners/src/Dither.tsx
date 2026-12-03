@@ -1,5 +1,7 @@
 import { VoiceBeam } from 'voice-glow';
+import { useMemo } from 'react';
 import type { ReactNode } from 'react';
+import { DitherCanvas, spectrum, imageMask, blurSampler, type Field } from './ditherField';
 
 /*
  * Dither kit: LinkedIn banner + project covers in the libraries.dev visual language
@@ -30,10 +32,10 @@ function Glow({ children, radius, scale = 1, type = 'default' as 'default' | 'pi
 
 /* ---------- LinkedIn banner, 1584 × 396 ---------- */
 
-export function LinkedInDither({ variant }: { variant: 'composer' | 'edge' }) {
+export function LinkedInDither({ variant }: { variant: 'composer' | 'edge' | 'layers' }) {
   return (
     <div data-shot={`linkedin-${variant}`} style={{ width: 1584, height: 396, background: ink.ground, position: 'relative', overflow: 'hidden', fontFamily: font, color: ink.text }}>
-      {variant === 'edge' ? <EdgeBanner /> : <ComposerBanner />}
+      {variant === 'edge' ? <EdgeBanner /> : variant === 'layers' ? <LayersBanner /> : <ComposerBanner />}
     </div>
   );
 }
@@ -78,37 +80,118 @@ function EdgeBanner() {
   </>;
 }
 
+/* ---------- Layers banner: the blueprint's isometric design stack, drawn in dither ---------- */
+
+const STACK = { w: 440, h: 356, S: 170, gap: 50 };
+
+// Three plates in the blueprint's projection (matrix 1 .5 -1 .5): x = u − v, y = (u + v) / 2.
+// The top plate carries a small UI wireframe; edges glow, faces stay dark and opaque.
+function stackField(): Field {
+  const { w, h, S, gap } = STACK;
+  const cx = w / 2, top = (h - (S + 2 * gap)) / 2;
+  const k = S / 110; // blueprint plate was 110 units
+  const inRect = (u: number, v: number, x0: number, y0: number, x1: number, y1: number) => u >= x0 * k && u <= x1 * k && v >= y0 * k && v <= y1 * k;
+  const line = (d: number, at: number, width = 1.6) => Math.max(0, 1 - Math.abs(d - at) / width);
+  return {
+    light(x, y) {
+      for (let i = 0; i < 3; i++) {
+        const oy = top + i * gap, dx = x - cx, dy = 2 * (y - oy);
+        const u = (dx + dy) / 2, v = (dy - dx) / 2;
+        if (u < 0 || u > S || v < 0 || v > S) continue;
+        const d = Math.min(u, S - u, v, S - v);
+        const edge = Math.min(1, Math.exp(-d / 7) * 1.15);
+        if (i > 0) return Math.max(edge * (1 - i * 0.1), line(d, 11 * k, 1.6) * 0.3, 0.05);
+        // top plate: frame, header rule, content blocks (from the blueprint's top layer)
+        let ui = Math.max(line(d, 11 * k, 1.6) * 0.4, 0.05);
+        if (inRect(u, v, 44, 44, 88, 66)) ui = Math.max(ui, 0.6);
+        if (inRect(u, v, 44, 77, 66, 88) || inRect(u, v, 77, 77, 88, 88)) ui = Math.max(ui, 0.45);
+        if (inRect(u, v, 22, 21, 77, 23.5) || inRect(u, v, 21, 44, 23.5, 77)) ui = Math.max(ui, 0.85);
+        if (Math.abs(v - 33 * k) < 1 && u > 11 * k && u < 99 * k) ui = Math.max(ui, 0.2);
+        return Math.max(edge, ui);
+      }
+      // dashed construction lines between the plates' outer corners
+      for (const lx of [cx - S, cx + S]) if (Math.abs(x - lx) < 1.5 && y > top + S / 2 && y < top + S / 2 + 2 * gap && (y % 10) < 5) return 0.3;
+      return 0;
+    },
+    color: (x, y) => spectrum(x / w * 0.85 + y / h * 0.3 + 0.05),
+  };
+}
+
+function LayersBanner() {
+  return <>
+    <Copy width={600} />
+    <DitherCanvas width={STACK.w} height={STACK.h} build={stackField} cell={3.6} halo={0.8} style={{ left: 1110, top: 20 }} />
+  </>;
+}
+
 /* ---------- Project covers, 936 × 488 ---------- */
 
 const covers = [
   { name: 'BoxExchanger', file: 'b6313.svg', w: 300, h: 98.5, what: 'Exchange admin' },
-  { name: 'ShardX', file: 'e023d.svg', w: 290, h: 58, what: 'Proxy dashboard' },
-  // The Curvo file is a 936×488 white frame; its mark sits at 217,205 503×80 and is cropped out by viewBox.
-  { name: 'Curvo.AI', file: 'a506b.svg', w: 330, h: 52.5, crop: '217 205 503 80', what: 'AI sales assistant' },
-  { name: 'Acquire.com', file: '9851c.svg', w: 330, h: 54.5, what: 'Marketplace' },
+  { name: 'ShardX', file: 'e023d.svg', w: 300, h: 59.8, what: 'Proxy dashboard' },
+  // The Curvo file is a 936×488 white frame; its mark sits at 217,205 503×80 and is cropped out.
+  { name: 'Curvo.AI', file: 'a506b.svg', w: 340, h: 54.1, crop: [217, 205, 503, 80] as [number, number, number, number], what: 'AI sales assistant' },
+  { name: 'Acquire.com', file: '9851c.svg', w: 340, h: 56.1, what: 'Marketplace' },
 ];
+type Cover = typeof covers[number];
+const CW = 936, CH = 488;
+const boxOf = (c: Cover) => ({ x: (CW - c.w) / 2, y: (CH - c.h) / 2, w: c.w, h: c.h });
 
-function Logo({ c }: { c: typeof covers[number] }) {
-  // Logos are dark (#1E1E1E) on transparent; the Curvo file is a full white frame. Recolour to light ink.
-  const style = { width: c.w, height: c.h, display: 'block' } as const;
+function Logo({ c }: { c: Cover }) {
+  const b = boxOf(c);
+  const pos = { position: 'absolute', left: b.x, top: b.y, width: b.w, height: b.h, display: 'block', filter: 'invert(1) brightness(0.95)' } as const;
   return c.crop
-    ? <svg viewBox={c.crop} width={c.w} height={c.h} style={{ display: 'block', filter: 'invert(1) brightness(0.93)', mixBlendMode: 'screen' }} role="img" aria-label={c.name}><image href={`/assets/${c.file}`} width="936" height="488" /></svg>
-    : <img src={`/assets/${c.file}`} style={{ ...style, filter: 'invert(1) brightness(0.93)' }} alt={c.name} />;
+    ? <svg viewBox={c.crop.join(' ')} style={{ ...pos, mixBlendMode: 'screen' }} role="img" aria-label={c.name}><image href={`/assets/${c.file}`} width="936" height="488" /></svg>
+    : <img src={`/assets/${c.file}`} style={pos} alt={c.name} />;
 }
 
-export function CoverDither({ index }: { index: number }) {
+const smooth = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+// Aura: the colourful light follows the logo's own contour, pooling more below it.
+async function auraField(c: Cover): Promise<Field> {
+  const b = boxOf(c);
+  const mask = await imageMask(`/assets/${c.file}`, b, CW, CH, c.crop);
+  const cut = blurSampler(mask, 2.5), rim = blurSampler(mask, 5), near = blurSampler(mask, 12), far = blurSampler(mask, 36);
+  return {
+    light(x, y) {
+      if (cut(x, y) > 0.06) return 0;
+      const pool = 0.35 + 0.65 * smooth(b.y, b.y + b.h + 40, y);
+      return Math.min(1, (rim(x, y) * 1.4 + near(x, y) * 1.2 + far(x, y) * 1.5) * pool);
+    },
+    color: (x, y) => spectrum((x - b.x) / b.w * 0.9 + (y - b.y) / 300 * 0.15 + 0.02),
+  };
+}
+
+// Stream: a dithered wave runs across the cover and passes behind the logo, cut around its letters.
+async function streamField(c: Cover, phase: number): Promise<Field> {
+  const b = boxOf(c);
+  const mask = await imageMask(`/assets/${c.file}`, b, CW, CH, c.crop);
+  const cut = blurSampler(mask, 5), rim = blurSampler(mask, 14);
+  const cy = CH / 2 + b.h * 0.18;
+  return {
+    light(x, y) {
+      const k = cut(x, y);
+      if (k > 0.035) return 0;
+      const centre = cy + 22 * Math.sin(x / 150 + phase) + 8 * Math.sin(x / 61 + phase * 2);
+      const half = 26 + 12 * Math.sin(x / 97 + phase * 3);
+      const band = Math.exp(-(((y - centre) / half) ** 2));
+      const lobes = 0.7 + 0.3 * Math.sin(x / 47 + phase);
+      const ends = smooth(0, 220, x) * smooth(CW, CW - 220, x);
+      return Math.min(1, band * lobes * ends * 1.05 + rim(x, y) * band * 0.9);
+    },
+    color: (x, y) => spectrum(x / CW * 1.1 + (y - cy) / 400 + phase / 7),
+  };
+}
+
+export function CoverDither({ index, variant }: { index: number; variant: 'aura' | 'stream' }) {
   const c = covers[index];
+  const build = useMemo(() => () => variant === 'aura' ? auraField(c) : streamField(c, index * 1.7), [c, variant, index]);
   return (
-    <div data-shot={`cover-0${index + 1}`} style={{ width: 936, height: 488, background: ink.ground, position: 'relative', overflow: 'hidden', fontFamily: font, color: ink.text }}>
+    <div data-shot={`cover-0${index + 1}-${variant}`} style={{ width: CW, height: CH, background: ink.ground, position: 'relative', overflow: 'hidden', fontFamily: font, color: ink.text }}>
+      <DitherCanvas width={CW} height={CH} build={build} cell={3.6} halo={0.75} style={{ left: 0, top: 0 }} />
+      <Logo c={c} />
       <div style={{ position: 'absolute', left: 44, top: 36, fontSize: 14, color: ink.muted }}>{c.name}</div>
       <div style={{ position: 'absolute', right: 44, top: 36, fontSize: 14, color: ink.faint }}>{c.what}</div>
-      <div style={{ position: 'absolute', left: 168, right: 168, top: 104, height: 280 }}>
-        <Glow radius={24} scale={1.5} level={0.6}>
-          <div style={{ height: 280, borderRadius: 24, background: ink.card, boxShadow: ink.ring, display: 'grid', placeItems: 'center', overflow: 'hidden' }}>
-            <div style={{ marginTop: -36 }}><Logo c={c} /></div>
-          </div>
-        </Glow>
-      </div>
       <div style={{ position: 'absolute', left: 44, bottom: 34, fontSize: 14, color: ink.faint }}>Product design</div>
       <div style={{ position: 'absolute', right: 44, bottom: 34, fontSize: 14, color: ink.faint }}>0{index + 1}</div>
     </div>
@@ -119,9 +202,10 @@ export default function DitherKit() {
   return (
     <div style={{ background: '#0b0b0b', minHeight: '100vh', padding: 40, display: 'flex', flexDirection: 'column', gap: 40, alignItems: 'flex-start' }}>
       <LinkedInDither variant="composer" />
-      <LinkedInDither variant="edge" />
+      <LinkedInDither variant="layers" />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 936px)', gap: 40 }}>
-        {covers.map((_, i) => <CoverDither key={i} index={i} />)}
+        {covers.map((_, i) => <CoverDither key={`a${i}`} index={i} variant="aura" />)}
+        {covers.map((_, i) => <CoverDither key={`s${i}`} index={i} variant="stream" />)}
       </div>
     </div>
   );
