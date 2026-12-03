@@ -203,6 +203,66 @@ export function CoverEdge({ index, side }: { index: number; side: 'bottom' | 'to
   );
 }
 
+/* ---------- Contour: a border-beam-style dithered beam running along the logo's own outline ---------- */
+
+// Per-cover seeds: change a number to re-roll that cover's beam.
+const seeds = [7, 23, 41, 58];
+
+function rng(seed: number) {
+  let a = seed >>> 0;
+  return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+
+// The outline is an iso-line of the blurred logo mask (so it hugs the shape at a small offset);
+// a beam lights a stretch of it, bright at the head and fading along the tail, like border-beam.
+async function contourField(c: Cover, seed: number, mode: 'letters' | 'hull'): Promise<Field> {
+  const b = boxOf(c);
+  const mask = await imageMask(`/assets/${c.file}`, b, CW, CH, c.crop);
+  const R = mode === 'letters' ? 4 : 20, level = mode === 'letters' ? 0.12 : 0.1, width = mode === 'letters' ? 0.06 : 0.035;
+  const gain = mode === 'letters' ? 1.8 : 1;
+  const field = blurSampler(mask, R), cut = blurSampler(mask, 1.5);
+  const r = rng(seed);
+  const head = r() * Math.PI * 2, length = 1.5 + r() * 1.3, dir = r() < 0.5 ? 1 : -1, hue = r();
+  const head2 = head + Math.PI * (0.8 + r() * 0.4), length2 = 0.5 + r() * 0.5;
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2, rx = b.w / 2 + 24, ry = b.h / 2 + 24;
+  const TAU = Math.PI * 2;
+  const beam = (theta: number, h: number, len: number) => {
+    const d = (((dir * (h - theta)) % TAU) + TAU) % TAU;
+    return d < len ? Math.pow(1 - d / len, 1.4) + (d < 0.06 ? 0.5 : 0) : 0;
+  };
+  const angle = (x: number, y: number) => Math.atan2((y - cy) / ry, (x - cx) / rx);
+  return {
+    light(x, y) {
+      if (cut(x, y) > 0.05) return 0;
+      const ring = Math.exp(-(((field(x, y) - level) / width) ** 2));
+      if (ring < 0.05) return 0;
+      const th = angle(x, y);
+      const lit = Math.max(beam(th, head, length), beam(th, head2, length2) * 0.6);
+      return Math.min(1, ring * gain * Math.max(0.045, Math.min(1, lit)));
+    },
+    color(x, y) {
+      const th = angle(x, y);
+      const d = (((dir * (head - th)) % TAU) + TAU) % TAU;
+      return spectrum(hue + d / length * 0.85);
+    },
+  };
+}
+
+export function CoverContour({ index, mode }: { index: number; mode: 'letters' | 'hull' }) {
+  const c = covers[index];
+  const build = useMemo(() => () => contourField(c, seeds[index], mode), [c, index, mode]);
+  return (
+    <div data-shot={`cover-0${index + 1}-contour-${mode}`} style={{ width: CW, height: CH, background: ink.ground, position: 'relative', overflow: 'hidden', fontFamily: font, color: ink.text }}>
+      <DitherCanvas width={CW} height={CH} build={build} cell={mode === 'letters' ? 2.6 : 3} halo={0.9} style={{ left: 0, top: 0 }} />
+      <Logo c={c} />
+      <div style={{ position: 'absolute', left: 44, top: 36, fontSize: 14, color: ink.muted }}>{c.name}</div>
+      <div style={{ position: 'absolute', right: 44, top: 36, fontSize: 14, color: ink.faint }}>{c.what}</div>
+      <div style={{ position: 'absolute', left: 44, bottom: 34, fontSize: 14, color: ink.faint }}>Product design</div>
+      <div style={{ position: 'absolute', right: 44, bottom: 34, fontSize: 14, color: ink.faint }}>0{index + 1}</div>
+    </div>
+  );
+}
+
 export function CoverDither({ index, variant }: { index: number; variant: 'aura' | 'stream' }) {
   const c = covers[index];
   const build = useMemo(() => () => variant === 'aura' ? auraField(c) : streamField(c, index * 1.7), [c, variant, index]);
@@ -224,6 +284,8 @@ export default function DitherKit() {
       <LinkedInDither variant="composer" />
       <LinkedInDither variant="layers" />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 936px)', gap: 40 }}>
+        {covers.map((_, i) => <CoverContour key={`cl${i}`} index={i} mode="letters" />)}
+        {covers.map((_, i) => <CoverContour key={`ch${i}`} index={i} mode="hull" />)}
         {covers.map((_, i) => <CoverEdge key={`b${i}`} index={i} side="bottom" />)}
         {covers.map((_, i) => <CoverEdge key={`t${i}`} index={i} side="top" />)}
         {covers.map((_, i) => <CoverDither key={`a${i}`} index={i} variant="aura" />)}
