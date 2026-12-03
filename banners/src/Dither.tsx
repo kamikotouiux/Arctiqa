@@ -183,6 +183,26 @@ async function streamField(c: Cover, phase: number): Promise<Field> {
   };
 }
 
+// Edge: the library's own VoiceBeam dither as a thin line along the cover's bottom (or top) edge,
+// the way it sits under a chat input on libraries.dev. The logo stays clean in the centre.
+export function CoverEdge({ index, side }: { index: number; side: 'bottom' | 'top' }) {
+  const c = covers[index];
+  return (
+    <div data-shot={`cover-0${index + 1}-edge-${side}`} style={{ width: CW, height: CH, background: ink.ground, position: 'relative', overflow: 'hidden', fontFamily: font, color: ink.text }}>
+      <div style={{ position: 'absolute', inset: 0, transform: side === 'top' ? 'rotate(180deg)' : undefined }}>
+        <VoiceBeam {...still} level={0.26} type="default" scale={1.5} borderRadius={0} pixelSize={0.7}>
+          <div style={{ width: CW, height: CH }} />
+        </VoiceBeam>
+      </div>
+      <Logo c={c} />
+      <div style={{ position: 'absolute', left: 44, top: 36, fontSize: 14, color: ink.muted }}>{c.name}</div>
+      <div style={{ position: 'absolute', right: 44, top: 36, fontSize: 14, color: ink.faint }}>{c.what}</div>
+      <div style={{ position: 'absolute', left: 44, bottom: 34, fontSize: 14, color: ink.faint }}>Product design</div>
+      <div style={{ position: 'absolute', right: 44, bottom: 34, fontSize: 14, color: ink.faint }}>0{index + 1}</div>
+    </div>
+  );
+}
+
 export function CoverDither({ index, variant }: { index: number; variant: 'aura' | 'stream' }) {
   const c = covers[index];
   const build = useMemo(() => () => variant === 'aura' ? auraField(c) : streamField(c, index * 1.7), [c, variant, index]);
@@ -204,6 +224,8 @@ export default function DitherKit() {
       <LinkedInDither variant="composer" />
       <LinkedInDither variant="layers" />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 936px)', gap: 40 }}>
+        {covers.map((_, i) => <CoverEdge key={`b${i}`} index={i} side="bottom" />)}
+        {covers.map((_, i) => <CoverEdge key={`t${i}`} index={i} side="top" />)}
         {covers.map((_, i) => <CoverDither key={`a${i}`} index={i} variant="aura" />)}
         {covers.map((_, i) => <CoverDither key={`s${i}`} index={i} variant="stream" />)}
       </div>
