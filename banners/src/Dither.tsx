@@ -34,10 +34,10 @@ function Glow({ children, radius, scale = 1, type = 'default' as 'default' | 'pi
 
 /* ---------- LinkedIn banner, 1584 × 396 ---------- */
 
-export function LinkedInDither({ variant }: { variant: 'composer' | 'edge' | 'layers' | 'labeled' | 'stats' }) {
+export function LinkedInDither({ variant }: { variant: 'composer' | 'edge' | 'layers' | 'labeled' | 'stats' | 'clean' }) {
   return (
     <div data-shot={`linkedin-${variant}`} style={{ width: 1584, height: 396, background: ink.ground, position: 'relative', overflow: 'hidden', fontFamily: font, color: ink.text }}>
-      {variant === 'edge' ? <EdgeBanner /> : variant === 'layers' ? <LayersBanner /> : variant === 'labeled' ? <LabeledBanner /> : variant === 'stats' ? <LabeledBanner stats /> : <ComposerBanner />}
+      {variant === 'edge' ? <EdgeBanner /> : variant === 'layers' ? <LayersBanner /> : variant === 'labeled' ? <LabeledBanner labels /> : variant === 'stats' ? <LabeledBanner stats labels /> : variant === 'clean' ? <LabeledBanner /> : <ComposerBanner />}
     </div>
   );
 }
@@ -111,8 +111,6 @@ function stackField(): Field {
         if (Math.abs(v - 33 * k) < 1 && u > 11 * k && u < 99 * k) ui = Math.max(ui, 0.2);
         return Math.max(edge, ui);
       }
-      // dashed construction lines between the plates' outer corners
-      for (const lx of [cx - S, cx + S]) if (Math.abs(x - lx) < 1.5 && y > top + S / 2 && y < top + S / 2 + 2 * gap && (y % 10) < 5) return 0.3;
       return 0;
     },
     color: (x, y) => spectrum(x / w * 0.85 + y / h * 0.3 + 0.05),
@@ -148,18 +146,18 @@ function Status() {
 
 const STATS = [['7+', 'years'], ['#1', 'on Product Hunt'], ['US · UK · EU', 'teams']];
 
-function LabeledBanner({ stats = false }: { stats?: boolean }) {
+function LabeledBanner({ stats = false, labels = false }: { stats?: boolean; labels?: boolean }) {
   return <>
     <div style={{ position: 'absolute', left: 484, top: 0, bottom: 0, width: 520, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
       <div style={{ fontSize: 21, color: ink.soft, marginBottom: 16, letterSpacing: '-0.01em' }}>Design partner for AI &amp; SaaS startups</div>
       <div style={{ fontSize: 60, lineHeight: 1.03, fontWeight: 500, letterSpacing: '-0.035em' }}>One designer<br />instead of three.</div>
-      <div style={{ marginTop: stats ? 22 : 26 }}><Status /></div>
+      <div style={{ marginTop: stats ? 22 : 26, marginLeft: 4 }}><Status /></div>
       {stats && <div style={{ display: 'flex', gap: 28, marginTop: 18, alignItems: 'baseline' }}>
         {STATS.map(([n, l]) => <span key={n} style={{ fontSize: 19, color: ink.soft }}><span style={{ color: ink.text, fontWeight: 500 }}>{n}</span> {l}</span>)}
       </div>}
     </div>
     <DitherCanvas width={STACK.w} height={STACK.h} build={stackField} cell={3.6} halo={0.8} style={{ left: STACK_LEFT, top: STACK_TOP }} />
-    {['Product', 'Website', 'Pitch deck'].map((label, i) => {
+    {labels && ['Product', 'Website', 'Pitch deck'].map((label, i) => {
       const c = plateCorner(i);
       return <div key={label} style={{ position: 'absolute', right: 1584 - c.x + 4, top: c.y - 11, height: 22, display: 'flex', alignItems: 'center', gap: 10, fontFamily: mono, fontSize: 16, color: ink.soft, letterSpacing: '0.02em', textTransform: 'uppercase' }}>
         {label}<span style={{ width: 22, height: 1, background: ink.soft, opacity: 0.6 }} />
@@ -307,6 +305,72 @@ export function CoverContour({ index, mode }: { index: number; mode: 'letters' |
   );
 }
 
+/* ---------- Rain: dither drops falling along thin vertical lines behind the logo ---------- */
+
+const RAIN_CELL = 3.6, RAIN_EVERY = 5; // a line every 5 cells (18 px), aligned to the dither grid
+
+// mode 'behind': the rain passes behind the logo (cut around its letters).
+// mode 'shelter': the logo stops the rain — drops pile up on its top edges and the space below is dry.
+async function rainField(c: Cover, seed: number, mode: 'behind' | 'shelter'): Promise<Field> {
+  const b = boxOf(c);
+  const mask = await imageMask(`/assets/${c.file}`, b, CW, CH, c.crop);
+  const cut = blurSampler(mask, 3);
+  const spacing = RAIN_CELL * RAIN_EVERY, n = Math.ceil(CW / spacing);
+  const r = rng(seed), hue = r();
+  const cols = Array.from({ length: n }, (_, k) => {
+    const x = (k * RAIN_EVERY + 2.5) * RAIN_CELL;
+    // first row where this line meets the logo (for the shelter)
+    let roof = Infinity, floor = -Infinity;
+    for (let y = 0; y < CH; y += 1) if (cut(x, y) > 0.05) { if (roof === Infinity) roof = y; floor = y; }
+    const drip = r() < 0.35 ? { len: 14 + r() * 50, gap: r() * 30 } : null;
+    const drops = Array.from({ length: r() < 0.45 ? 0 : 1 + Math.floor(r() * 1.6) }, () => ({
+      head: 30 + r() * (CH - 20), len: 40 + r() * 150, power: 0.45 + r() * 0.55,
+    }));
+    return { x, roof, floor, drip, drops, pile: 0.5 + r() * 0.5 };
+  });
+  return {
+    light(x, y) {
+      const k = Math.round((x / RAIN_CELL - 2.5) / RAIN_EVERY), col = cols[k];
+      if (!col || Math.abs(x - col.x) > RAIN_CELL / 2) return 0;
+      if (cut(x, y) > 0.05) return 0;
+      if (y < 70 && (x < 240 || x > CW - 240)) return 0; // keep the corner labels clear
+      const edge = smooth(0, 60, y) * smooth(CH, CH - 60, y);
+      if (mode === 'shelter' && y > col.roof) {
+        // dry under the logo, except a few drips running off its lower edge
+        if (!col.drip || y < col.floor) return 0;
+        const t = (y - col.floor - col.drip.gap) / col.drip.len;
+        return t >= 0 && t <= 1 ? 0.75 * Math.pow(1 - t, 1.3) * edge : 0;
+      }
+      const row = Math.floor(y / RAIN_CELL);
+      let v = row % 2 === 0 ? 0.016 : 0; // the faint dotted line: below the lowest Bayer threshold, so only dim dots
+      for (const d of col.drops) {
+        const head = mode === 'shelter' ? Math.min(d.head, col.roof - RAIN_CELL) : d.head;
+        const t = (head - y) / d.len;
+        if (t >= 0 && t <= 1) v = Math.max(v, d.power * Math.pow(1 - t, 1.6) + (t < 0.03 ? 0.4 : 0));
+      }
+      if (mode === 'shelter' && col.roof < Infinity) {
+        const above = col.roof - y; // pile of light resting on the letter
+        if (above >= 0 && above < RAIN_CELL * 3) v = Math.max(v, col.pile * (1 - above / (RAIN_CELL * 3)) + 0.2);
+      }
+      return Math.min(1, v) * edge;
+    },
+    color: (x, y) => spectrum(hue + x / CW * 0.9 + y / CH * 0.12),
+  };
+}
+
+export function CoverRain({ index, mode }: { index: number; mode: 'behind' | 'shelter' }) {
+  const c = covers[index];
+  const build = useMemo(() => () => rainField(c, seeds[index] * 3 + 1, mode), [c, index, mode]);
+  return (
+    <div data-shot={`cover-0${index + 1}-rain-${mode}`} style={{ width: CW, height: CH, background: ink.ground, position: 'relative', overflow: 'hidden', fontFamily: font, color: ink.text }}>
+      <DitherCanvas width={CW} height={CH} build={build} cell={RAIN_CELL} halo={0.7} style={{ left: 0, top: 0 }} />
+      <Logo c={c} />
+      <div style={{ position: 'absolute', left: 44, top: 36, fontSize: 16, color: ink.soft }}>{c.name}</div>
+      <div style={{ position: 'absolute', right: 44, top: 36, fontSize: 16, color: ink.soft }}>{c.what}</div>
+    </div>
+  );
+}
+
 export function CoverDither({ index, variant }: { index: number; variant: 'aura' | 'stream' }) {
   const c = covers[index];
   const build = useMemo(() => () => variant === 'aura' ? auraField(c) : streamField(c, index * 1.7), [c, variant, index]);
@@ -327,9 +391,12 @@ export default function DitherKit() {
     <div style={{ background: '#0b0b0b', minHeight: '100vh', padding: 40, display: 'flex', flexDirection: 'column', gap: 40, alignItems: 'flex-start' }}>
       <LinkedInDither variant="composer" />
       <LinkedInDither variant="layers" />
+      <LinkedInDither variant="clean" />
       <LinkedInDither variant="labeled" />
       <LinkedInDither variant="stats" />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 936px)', gap: 40 }}>
+        {covers.map((_, i) => <CoverRain key={`rb${i}`} index={i} mode="behind" />)}
+        {covers.map((_, i) => <CoverRain key={`rs${i}`} index={i} mode="shelter" />)}
         {covers.map((_, i) => <CoverContour key={`cl${i}`} index={i} mode="letters" />)}
         {covers.map((_, i) => <CoverContour key={`ch${i}`} index={i} mode="hull" />)}
         {covers.map((_, i) => <CoverEdge key={`b${i}`} index={i} side="bottom" />)}
