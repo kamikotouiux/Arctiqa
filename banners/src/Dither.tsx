@@ -161,7 +161,7 @@ function Status() {
 
 const STATS = [['7+', 'years'], ['#1', 'on Product Hunt'], ['US · UK · EU', 'teams']];
 
-function LabeledBanner({ stats = false, labels = false, left = 484 }: { stats?: boolean; labels?: boolean; left?: number }) {
+function LabeledBanner({ stats = false, labels = false, left = 484, noStack = false }: { stats?: boolean; labels?: boolean; left?: number; noStack?: boolean }) {
   return <>
     <div style={{ position: 'absolute', left, top: 0, bottom: 0, width: 620, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
       <div style={{ fontSize: 24, color: ink.soft, marginBottom: 16, letterSpacing: '-0.01em' }}>Design partner for AI &amp; SaaS startups</div>
@@ -171,7 +171,7 @@ function LabeledBanner({ stats = false, labels = false, left = 484 }: { stats?: 
         {STATS.map(([n, l]) => <span key={n} style={{ fontSize: 19, color: ink.soft }}><span style={{ color: ink.text, fontWeight: 500 }}>{n}</span> {l}</span>)}
       </div>}
     </div>
-    <DitherCanvas width={STACK.w} height={STACK.h} build={stackField} cell={3.5} halo={0.4} style={{ left: STACK_LEFT, top: STACK_TOP }} stack />
+    {!noStack && <DitherCanvas width={STACK.w} height={STACK.h} build={stackField} cell={3.5} halo={0.4} style={{ left: STACK_LEFT, top: STACK_TOP }} stack />}
     {labels && ['Product', 'Website', 'Pitch deck'].map((label, i) => {
       const c = plateCorner(i);
       return <div key={label} style={{ position: 'absolute', right: 1584 - c.x + 4, top: c.y - 11, height: 22, display: 'flex', alignItems: 'center', gap: 10, fontFamily: mono, fontSize: 16, color: ink.soft, letterSpacing: '0.02em', textTransform: 'uppercase' }}>
@@ -224,6 +224,101 @@ export function LinkedInHalo({ stack, preview }: { stack: boolean; preview?: boo
       <DitherCanvas width={560} height={396} build={haloField} cell={3} halo={0.7} style={{ left: 0, top: 0 }} />
       <LabeledBanner left={stack ? 540 : 560} />
       {!stack && <style>{`[data-shot="linkedin-halo${preview ? '-preview' : ''}"] canvas[data-stack] { display: none }`}</style>}
+      {preview && <div style={{ position: 'absolute', left: AVATAR.x - AVATAR.r, top: AVATAR.y - AVATAR.r, width: AVATAR.r * 2, height: AVATAR.r * 2, borderRadius: '50%', background: '#c9c9c9', border: '8px solid #fff', boxSizing: 'border-box' }} />}
+    </div>
+  );
+}
+
+
+/* ---------- Halo + vector layers: plain UI plates, dither only as beams along their edges ---------- */
+
+const PLATE_SEED = 5;
+const plateTop = () => (STACK.h - (STACK.S + 2 * STACK.gap)) / 2;
+
+// Beams ride each plate's perimeter like border-beam. Lower plates only show their front edges
+// (u = S and v = S), so their beams are placed there. Points under a higher plate are occluded.
+function plateBeamField(): Field {
+  const { w, S, gap } = STACK, cx = w / 2, top = plateTop(), P = 4 * S;
+  const r = rng(PLATE_SEED);
+  const beams = [0, 1, 2].map(i => i === 0
+    ? [{ head: r() * P, len: P * (0.22 + r() * 0.12) }, { head: r() * P, len: P * (0.08 + r() * 0.06) }]
+    : [{ head: S * (1.3 + r() * 1.4), len: S * (0.5 + r() * 0.4) }]);
+  const hues = [r(), r(), r()];
+  const local = (x: number, y: number, i: number) => {
+    const dx = x - cx, dy = 2 * (y - top - i * gap);
+    return { u: (dx + dy) / 2, v: (dy - dx) / 2 };
+  };
+  const inside = (u: number, v: number) => u >= 0 && u <= S && v >= 0 && v <= S;
+  const perim = (u: number, v: number) => {
+    const cu = Math.max(0, Math.min(S, u)), cv = Math.max(0, Math.min(S, v));
+    const d = [cv, S - cu, S - cv, cu];          // distances to edges v=0, u=S, v=S, u=0
+    const e = d.indexOf(Math.min(...d));
+    const t = e === 0 ? cu : e === 1 ? S + cv : e === 2 ? 3 * S - cu : 4 * S - cv;
+    const out = Math.hypot(u - cu, v - cv);
+    const dist = inside(u, v) ? Math.min(...d) : out;
+    return { t, dist };
+  };
+  const along = (t: number, b: { head: number; len: number }) => {
+    const d = ((b.head - t) % P + P) % P;
+    return d < b.len ? Math.pow(1 - d / b.len, 1.7) + (d < 3 ? 0.4 : 0) : 0;
+  };
+  let lastT = 0, lastI = 0;
+  return {
+    light(x, y) {
+      for (let i = 0; i < 3; i++) {
+        const { u, v } = local(x, y, i);
+        const { t, dist } = perim(u, v);
+        if (dist > 7) { if (inside(u, v)) return 0; continue; }   // inside a plate, far from its edge: covered
+        const rim = Math.exp(-((dist / 2.4) ** 2));
+        const lit = Math.max(...beams[i].map(b => along(t, b)));
+        lastT = t; lastI = i;
+        return rim * Math.max(0.07, Math.min(1, lit));
+      }
+      return 0;
+    },
+    color(x, y) {
+      // recompute for this cell (light() ran just before for the same cell)
+      void x; void y;
+      const b = beams[lastI][0], d = ((b.head - lastT) % P + P) % P;
+      return spectrum(hues[lastI] + d / P * 1.4);
+    },
+  };
+}
+
+function Plates() {
+  const { w, S, gap } = STACK, cx = w / 2, top = plateTop();
+  const bar = (x: number, y: number, ww: number, h: number, o = 0.1, r = 3) => <rect key={`${x}-${y}`} x={x} y={y} width={ww} height={h} rx={r} fill={`rgba(238,238,239,${o})`} />;
+  const k = S / 110;
+  return (
+    <svg width={w} height={STACK.h} style={{ position: 'absolute', left: STACK_LEFT, top: STACK_TOP }} aria-hidden="true">
+      {[2, 1, 0].map(i => (
+        <g key={i} transform={`translate(${cx} ${top + i * gap}) matrix(1 .5 -1 .5 0 0)`}>
+          <rect width={S} height={S} rx={6} fill={i === 0 ? '#1c1c1d' : '#181819'} stroke="rgba(255,255,255,0.12)" strokeWidth={1} />
+          {i === 0 && <g transform={`scale(${k})`}>
+            {/* app window: chrome, sidebar, title + button, two cards, list */}
+            <path d="M0 16H110" stroke="rgba(255,255,255,0.08)" strokeWidth={0.6} />
+            {[8, 13, 18].map(dx => <circle key={dx} cx={dx} cy={8} r={1.8} fill="rgba(238,238,239,0.22)" />)}
+            <path d="M28 16V110" stroke="rgba(255,255,255,0.07)" strokeWidth={0.6} />
+            {[24, 31, 38, 45].map((y, n) => bar(6, y, n === 0 ? 16 : 13, 2.6, n === 0 ? 0.3 : 0.12, 1.3))}
+            {bar(35, 24, 34, 4.2, 0.24, 2.1)}
+            {bar(88, 23, 15, 6.4, 0.85, 3.2)}
+            {[35, 70].map(x => <g key={x}><rect x={x} y={36} width={32} height={26} rx={3} fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.08)" strokeWidth={0.6} />{bar(x + 4, 41, 14, 2.4, 0.2, 1.2)}{bar(x + 4, 52, 20, 5, 0.12, 1.5)}</g>)}
+            <rect x={35} y={68} width={67} height={34} rx={3} fill="rgba(255,255,255,0.03)" stroke="rgba(255,255,255,0.08)" strokeWidth={0.6} />
+            {[75, 83, 91].map(y => bar(40, y, y === 75 ? 40 : 56, 2.6, 0.12, 1.3))}
+          </g>}
+        </g>
+      ))}
+    </svg>
+  );
+}
+
+export function LinkedInHaloUI({ preview }: { preview?: boolean }) {
+  return (
+    <div data-shot={`linkedin-halo-ui${preview ? '-preview' : ''}`} style={{ width: 1584, height: 396, background: ink.ground, position: 'relative', overflow: 'hidden', fontFamily: font, color: ink.text }}>
+      <DitherCanvas width={560} height={396} build={haloField} cell={3} halo={0.7} style={{ left: 0, top: 0 }} />
+      <LabeledBanner left={540} noStack />
+      <Plates />
+      <DitherCanvas width={STACK.w} height={STACK.h} build={plateBeamField} cell={3} halo={0.7} style={{ left: STACK_LEFT, top: STACK_TOP }} />
       {preview && <div style={{ position: 'absolute', left: AVATAR.x - AVATAR.r, top: AVATAR.y - AVATAR.r, width: AVATAR.r * 2, height: AVATAR.r * 2, borderRadius: '50%', background: '#c9c9c9', border: '8px solid #fff', boxSizing: 'border-box' }} />}
     </div>
   );
@@ -456,6 +551,8 @@ export default function DitherKit() {
       <LinkedInDither variant="composer" />
       <LinkedInDither variant="layers" />
       <LinkedInDither variant="clean" />
+      <LinkedInHaloUI />
+      <LinkedInHaloUI preview />
       <LinkedInHalo stack />
       <LinkedInHalo stack={false} />
       <LinkedInHalo stack preview />
