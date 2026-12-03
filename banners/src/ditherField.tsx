@@ -15,6 +15,9 @@ import { useEffect, useRef } from 'react';
 
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map(v => (v + 0.5) / 16);
 const LEVELS = 6;
+const LIFT = 0.2;
+/** Stable per-cell noise 0–1, so part of the threshold is organic rather than a regular Bayer grid. */
+const hash = (x: number, y: number) => { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
 // voice-glow's `colorful` dark palette, ordered so neighbours blend cleanly.
 export const COLORFUL: [number, number, number][] = [
@@ -25,7 +28,8 @@ export const COLORFUL: [number, number, number][] = [
 export function spectrum(t: number, palette = COLORFUL): [number, number, number] {
   const n = palette.length, x = ((t % 1) + 1) % 1 * n, i = Math.floor(x), f = x - i;
   const s = f * f * (3 - 2 * f), a = palette[i], b = palette[(i + 1) % n];
-  return [0, 1, 2].map(k => (a[k] + (b[k] - a[k]) * s) / 255) as [number, number, number];
+  // lifted toward white, like the pastel beams on libraries.dev
+  return [0, 1, 2].map(k => { const c = (a[k] + (b[k] - a[k]) * s) / 255; return c + (1 - c) * LIFT; }) as [number, number, number];
 }
 
 export type Field = {
@@ -41,7 +45,6 @@ export function paintDither(canvas: HTMLCanvasElement, width: number, height: nu
   const pixels = document.createElement('canvas');
   pixels.width = canvas.width; pixels.height = canvas.height;
   const p = pixels.getContext('2d')!;
-  p.scale(dpr, dpr);
   const size = Math.max(1, cell - Math.max(0.6, cell * 0.22));
   const faint = size * 0.42;
   const cols = Math.ceil(width / cell), rows = Math.ceil(height / cell);
@@ -53,18 +56,21 @@ export function paintDither(canvas: HTMLCanvasElement, width: number, height: nu
       const raw = field.light(x, y);
       if (raw <= 0.004) continue;
       const r = Math.min(1, Math.pow(raw, 0.65) * 1.15);
-      const t = BAYER[(row & 3) * 4 + (col & 3)];
+      const t = BAYER[(row & 3) * 4 + (col & 3)] * 0.5 + hash(col, row) * 0.5;
       const on = r >= t * 0.92 + 0.03;
       if (!on && r < 0.06) continue;
-      const white = Math.max(0, r - 0.7) / 0.3;
-      const q = (c: number) => Math.min(m, Math.floor((c + (1 - c) * white * 0.6) * m + t));
-      const [cr, cg, cb] = field.color(x, y);
+      const white = Math.max(0, r - 0.62) / 0.38;
+      const q = (c: number) => Math.min(m, Math.floor((c + (1 - c) * white * 0.85) * m + t));
+      let [cr, cg, cb] = field.color(x, y);
+      if (!on) { const g = (cr + cg + cb) / 3; cr = (cr + g) / 2; cg = (cg + g) / 2; cb = (cb + g) / 2; } // faint cells read greyish
       const key = `${Math.round(q(cr) / m * 255)},${Math.round(q(cg) / m * 255)},${Math.round(q(cb) / m * 255)}`;
       const bucket = on ? lit : dim;
       let path = bucket.get(key);
       if (!path) bucket.set(key, path = new Path2D());
       const s = on ? size : faint;
-      path.rect(x - s / 2, y - s / 2, s, s);
+      // snap to whole device pixels so the squares stay crisp in the export
+      const px = Math.round((x - s / 2) * dpr), py = Math.round((y - s / 2) * dpr), ps = Math.max(1, Math.round(s * dpr));
+      path.rect(px, py, ps, ps);
     }
   }
   p.globalAlpha = 0.16;
@@ -83,8 +89,8 @@ export function paintDither(canvas: HTMLCanvasElement, width: number, height: nu
 }
 
 /** A canvas that paints `build()`'s field once (async, e.g. after images load) and marks itself ready. */
-export function DitherCanvas({ width, height, build, cell, halo, style }: {
-  width: number; height: number; build: () => Promise<Field> | Field; cell?: number; halo?: number; style?: React.CSSProperties;
+export function DitherCanvas({ width, height, build, cell, halo, style, stack }: {
+  width: number; height: number; build: () => Promise<Field> | Field; cell?: number; halo?: number; style?: React.CSSProperties; stack?: boolean;
 }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -96,7 +102,7 @@ export function DitherCanvas({ width, height, build, cell, halo, style }: {
     });
     return () => { cancelled = true; };
   }, [width, height, build, cell, halo]);
-  return <canvas ref={ref} data-dither style={{ position: 'absolute', pointerEvents: 'none', ...style }} />;
+  return <canvas ref={ref} data-dither data-stack={stack ? '' : undefined} style={{ position: 'absolute', pointerEvents: 'none', ...style }} />;
 }
 
 /* ---------- Helpers for shape fields ---------- */

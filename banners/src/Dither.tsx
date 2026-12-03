@@ -84,7 +84,7 @@ function EdgeBanner() {
 
 /* ---------- Layers banner: the blueprint's isometric design stack, drawn in dither ---------- */
 
-const STACK = { w: 440, h: 356, S: 170, gap: 50 };
+const STACK = { w: 440, h: 356, S: 194, gap: 42 };
 
 // Three plates in the blueprint's projection (matrix 1 .5 -1 .5): x = u − v, y = (u + v) / 2.
 // The top plate carries a small UI wireframe; edges glow, faces stay dark and opaque.
@@ -101,14 +101,29 @@ function stackField(): Field {
         const u = (dx + dy) / 2, v = (dy - dx) / 2;
         if (u < 0 || u > S || v < 0 || v > S) continue;
         const d = Math.min(u, S - u, v, S - v);
-        const edge = Math.min(1, Math.exp(-d / 7) * 1.15);
-        if (i > 0) return Math.max(edge * (1 - i * 0.1), line(d, 11 * k, 1.6) * 0.3, 0.05);
-        // top plate: frame, header rule, content blocks (from the blueprint's top layer)
-        let ui = Math.max(line(d, 11 * k, 1.6) * 0.4, 0.05);
-        if (inRect(u, v, 44, 44, 88, 66)) ui = Math.max(ui, 0.6);
-        if (inRect(u, v, 44, 77, 66, 88) || inRect(u, v, 77, 77, 88, 88)) ui = Math.max(ui, 0.45);
-        if (inRect(u, v, 22, 21, 77, 23.5) || inRect(u, v, 21, 44, 23.5, 77)) ui = Math.max(ui, 0.85);
-        if (Math.abs(v - 33 * k) < 1 && u > 11 * k && u < 99 * k) ui = Math.max(ui, 0.2);
+        const edge = Math.min(1, Math.exp(-d / 3.6) * 1.3);
+        if (i > 0) return Math.max(edge * (1 - i * 0.15), 0.006);
+        // top plate: an app window — chrome with three dots, sidebar nav, title + button, two cards, a wide panel.
+        // u runs along the window's x, v along its y (plate units 0–110).
+        let ui = 0.006;
+        const R = (x0: number, y0: number, x1: number, y1: number, fill: number, rim = 0) => {
+          if (!inRect(u, v, x0, y0, x1, y1)) return;
+          const e = Math.min(u - x0 * k, x1 * k - u, v - y0 * k, y1 * k - v);
+          ui = Math.max(ui, e < 2.8 ? Math.max(fill, rim) : fill);
+        };
+        R(8, 8, 102, 18, 0.006, 0.55);                            // title bar
+        for (const dx of [14, 19.5, 25]) if (Math.hypot(u - dx * k, v - 13 * k) < 2.1 * k) ui = 1;   // window dots
+        R(8, 18, 30, 102, 0.006, 0.5);                            // sidebar
+        for (const ny of [28, 36, 44, 52]) R(13, ny, 25, ny + 2.4, ny === 28 ? 1 : 0.6);            // nav items
+        R(37, 26, 70, 30, 0.95);                                  // page title
+        R(84, 25, 98, 31, 0.85);                                  // primary button
+        R(37, 38, 65, 62, 0.006, 0.75); R(37, 44, 52, 46.5, 0.6);   // card 1 + its label
+        R(70, 38, 98, 62, 0.006, 0.75); R(70, 44, 85, 46.5, 0.6);   // card 2 + its label
+        R(37, 68, 98, 98, 0.006, 0.6);                            // wide panel
+        for (const ry of [76, 83, 90]) R(42, ry, ry === 76 ? 80 : 92, ry + 2, 0.45);                 // its rows
+        // the window frame itself
+        const wf = Math.min(u - 8 * k, 102 * k - u, v - 8 * k, 102 * k - v);
+        if (wf > -1.2 && wf < 1.4 && u > 6 * k && v > 6 * k) ui = Math.max(ui, 0.6);
         return Math.max(edge, ui);
       }
       return 0;
@@ -137,7 +152,7 @@ const plateCorner = (i: number) => {
 
 function Status() {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 21, color: ink.soft, letterSpacing: '-0.01em' }}>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 24, color: ink.soft, letterSpacing: '-0.01em' }}>
       <span style={{ width: 10, height: 10, background: 'rgb(60, 220, 130)', boxShadow: '0 0 12px rgba(60, 220, 130, 0.7)' }} />
       Available for new projects
     </div>
@@ -146,17 +161,17 @@ function Status() {
 
 const STATS = [['7+', 'years'], ['#1', 'on Product Hunt'], ['US · UK · EU', 'teams']];
 
-function LabeledBanner({ stats = false, labels = false }: { stats?: boolean; labels?: boolean }) {
+function LabeledBanner({ stats = false, labels = false, left = 484 }: { stats?: boolean; labels?: boolean; left?: number }) {
   return <>
-    <div style={{ position: 'absolute', left: 484, top: 0, bottom: 0, width: 520, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-      <div style={{ fontSize: 21, color: ink.soft, marginBottom: 16, letterSpacing: '-0.01em' }}>Design partner for AI &amp; SaaS startups</div>
-      <div style={{ fontSize: 60, lineHeight: 1.03, fontWeight: 500, letterSpacing: '-0.035em' }}>One designer<br />instead of three.</div>
+    <div style={{ position: 'absolute', left, top: 0, bottom: 0, width: 620, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
+      <div style={{ fontSize: 24, color: ink.soft, marginBottom: 16, letterSpacing: '-0.01em' }}>Design partner for AI &amp; SaaS startups</div>
+      <div style={{ fontSize: 72, lineHeight: 1.02, fontWeight: 500, letterSpacing: '-0.035em' }}>One designer<br />instead of three.</div>
       <div style={{ marginTop: stats ? 22 : 26, marginLeft: 4 }}><Status /></div>
       {stats && <div style={{ display: 'flex', gap: 28, marginTop: 18, alignItems: 'baseline' }}>
         {STATS.map(([n, l]) => <span key={n} style={{ fontSize: 19, color: ink.soft }}><span style={{ color: ink.text, fontWeight: 500 }}>{n}</span> {l}</span>)}
       </div>}
     </div>
-    <DitherCanvas width={STACK.w} height={STACK.h} build={stackField} cell={3.6} halo={0.8} style={{ left: STACK_LEFT, top: STACK_TOP }} />
+    <DitherCanvas width={STACK.w} height={STACK.h} build={stackField} cell={3.5} halo={0.4} style={{ left: STACK_LEFT, top: STACK_TOP }} stack />
     {labels && ['Product', 'Website', 'Pitch deck'].map((label, i) => {
       const c = plateCorner(i);
       return <div key={label} style={{ position: 'absolute', right: 1584 - c.x + 4, top: c.y - 11, height: 22, display: 'flex', alignItems: 'center', gap: 10, fontFamily: mono, fontSize: 16, color: ink.soft, letterSpacing: '0.02em', textTransform: 'uppercase' }}>
@@ -166,14 +181,63 @@ function LabeledBanner({ stats = false, labels = false }: { stats?: boolean; lab
   </>;
 }
 
+
+/* ---------- Halo banner: dithered rings behind the LinkedIn avatar ---------- */
+
+// Avatar position on the desktop profile, measured from a live profile screenshot (banner coordinates).
+const AVATAR = { x: 208, y: 366, r: 160 };
+const RINGS = [188, 232, 276];
+
+// Thin rims like border-beam: each ring carries one short beam (bright, pastel, white-hot head,
+// fading tail); the rest of the ring is only a scatter of faint pixels. Seeded per ring.
+const HALO_SEED = 11;
+function haloField(): Field {
+  const r = rng(HALO_SEED);
+  const beams = RINGS.map((_, i) => ({ head: -Math.PI * (0.12 + i * 0.13 + r() * 0.12), len: 0.6 + r() * 0.45, dir: -1, hue: r() }));
+  const TAU = Math.PI * 2;
+  return {
+    light(x, y) {
+      const dx = x - AVATAR.x, dy = y - AVATAR.y, rad = Math.hypot(dx, dy), th = Math.atan2(dy, dx);
+      let v = 0;
+      RINGS.forEach((R, i) => {
+        const rim = Math.exp(-(((rad - R) / 3.2) ** 2));
+        if (rim < 0.05) return;
+        const b = beams[i];
+        const d = (((b.dir * (b.head - th)) % TAU) + TAU) % TAU;
+        const beam = d < b.len ? Math.pow(1 - d / b.len, 1.8) + (d < 0.05 ? 0.4 : 0) : 0;
+        v = Math.max(v, rim * Math.max(0.09 * (1 - i * 0.2), Math.min(1, beam)));
+      });
+      return v;
+    },
+    color(x, y) {
+      const th = Math.atan2(y - AVATAR.y, x - AVATAR.x), rad = Math.hypot(x - AVATAR.x, y - AVATAR.y);
+      const i = RINGS.reduce((best, R, k) => Math.abs(rad - R) < Math.abs(rad - RINGS[best]) ? k : best, 0);
+      const b = beams[i], d = (((b.dir * (b.head - th)) % TAU) + TAU) % TAU;
+      return spectrum(b.hue + d / b.len * 0.5);
+    },
+  };
+}
+
+export function LinkedInHalo({ stack, preview }: { stack: boolean; preview?: boolean }) {
+  return (
+    <div data-shot={`linkedin-halo${stack ? '-stack' : ''}${preview ? '-preview' : ''}`} style={{ width: 1584, height: 396, background: ink.ground, position: 'relative', overflow: 'hidden', fontFamily: font, color: ink.text }}>
+      <DitherCanvas width={560} height={396} build={haloField} cell={3} halo={0.7} style={{ left: 0, top: 0 }} />
+      <LabeledBanner left={stack ? 540 : 560} />
+      {!stack && <style>{`[data-shot="linkedin-halo${preview ? '-preview' : ''}"] canvas[data-stack] { display: none }`}</style>}
+      {preview && <div style={{ position: 'absolute', left: AVATAR.x - AVATAR.r, top: AVATAR.y - AVATAR.r, width: AVATAR.r * 2, height: AVATAR.r * 2, borderRadius: '50%', background: '#c9c9c9', border: '8px solid #fff', boxSizing: 'border-box' }} />}
+    </div>
+  );
+}
+
 /* ---------- Project covers, 936 × 488 ---------- */
 
+// Sizes balanced by optical weight (measured ink area, s ∝ 1.35·(5600/ink)^0.35), ~135% of the first pass.
 const covers = [
-  { name: 'BoxExchanger', file: 'b6313.svg', w: 300, h: 98.5, what: 'Exchange admin' },
-  { name: 'ShardX', file: 'e023d.svg', w: 300, h: 59.8, what: 'Proxy dashboard' },
+  { name: 'BoxExchanger', file: 'b6313.svg', w: 386, h: 126.8, what: 'Exchange admin' },
+  { name: 'ShardX', file: 'e023d.svg', w: 422, h: 84.2, what: 'Proxy dashboard' },
   // The Curvo file is a 936×488 white frame; its mark sits at 217,205 503×80 and is cropped out.
-  { name: 'Curvo.AI', file: 'a506b.svg', w: 340, h: 54.1, crop: [217, 205, 503, 80] as [number, number, number, number], what: 'AI sales assistant' },
-  { name: 'Acquire.com', file: '9851c.svg', w: 340, h: 56.1, what: 'Marketplace' },
+  { name: 'Curvo.AI', file: 'a506b.svg', w: 456, h: 72.5, crop: [217, 205, 503, 80] as [number, number, number, number], what: 'AI sales assistant' },
+  { name: 'Acquire.com', file: '9851c.svg', w: 468, h: 77.3, what: 'Marketplace' },
 ];
 type Cover = typeof covers[number];
 const CW = 936, CH = 488;
@@ -297,10 +361,10 @@ export function CoverContour({ index, mode }: { index: number; mode: 'letters' |
     <div data-shot={`cover-0${index + 1}-contour-${mode}`} style={{ width: CW, height: CH, background: ink.ground, position: 'relative', overflow: 'hidden', fontFamily: font, color: ink.text }}>
       <DitherCanvas width={CW} height={CH} build={build} cell={mode === 'letters' ? 2.6 : 3} halo={0.9} style={{ left: 0, top: 0 }} />
       <Logo c={c} />
-      <div style={{ position: 'absolute', left: 44, top: 36, fontSize: 14, color: ink.muted }}>{c.name}</div>
-      <div style={{ position: 'absolute', right: 44, top: 36, fontSize: 14, color: ink.faint }}>{c.what}</div>
-      <div style={{ position: 'absolute', left: 44, bottom: 34, fontSize: 14, color: ink.faint }}>Product design</div>
-      <div style={{ position: 'absolute', right: 44, bottom: 34, fontSize: 14, color: ink.faint }}>0{index + 1}</div>
+      <div style={{ position: 'absolute', left: 44, top: 36, fontSize: 16, color: ink.soft }}>{c.name}</div>
+      <div style={{ position: 'absolute', right: 44, top: 36, fontSize: 16, color: ink.soft }}>{c.what}</div>
+      <div style={{ position: 'absolute', left: 44, bottom: 34, fontSize: 16, color: ink.soft }}>Product design</div>
+      <div style={{ position: 'absolute', right: 44, bottom: 34, fontSize: 16, color: ink.soft }}>0{index + 1}</div>
     </div>
   );
 }
@@ -392,6 +456,10 @@ export default function DitherKit() {
       <LinkedInDither variant="composer" />
       <LinkedInDither variant="layers" />
       <LinkedInDither variant="clean" />
+      <LinkedInHalo stack />
+      <LinkedInHalo stack={false} />
+      <LinkedInHalo stack preview />
+      <LinkedInHalo stack={false} preview />
       <LinkedInDither variant="labeled" />
       <LinkedInDither variant="stats" />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 936px)', gap: 40 }}>
