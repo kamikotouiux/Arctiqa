@@ -161,11 +161,11 @@ function Status() {
 
 const STATS = [['7+', 'years'], ['#1', 'on Product Hunt'], ['US · UK · EU', 'teams']];
 
-function LabeledBanner({ stats = false, labels = false, left = 484, noStack = false }: { stats?: boolean; labels?: boolean; left?: number; noStack?: boolean }) {
+function LabeledBanner({ stats = false, labels = false, left = 484, noStack = false, eyebrow, title }: { stats?: boolean; labels?: boolean; left?: number; noStack?: boolean; eyebrow?: ReactNode; title?: ReactNode }) {
   return <>
     <div style={{ position: 'absolute', left, top: 0, bottom: 0, width: 620, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-      <div style={{ fontSize: 24, color: ink.soft, marginBottom: 16, letterSpacing: '-0.01em' }}>Design partner for AI &amp; SaaS startups</div>
-      <div style={{ fontSize: 72, lineHeight: 1.02, fontWeight: 500, letterSpacing: '-0.035em' }}>One designer<br />instead of three.</div>
+      <div style={{ fontSize: 24, color: ink.soft, marginBottom: 16, letterSpacing: '-0.01em' }}>{eyebrow ?? <>Design partner for AI &amp; SaaS startups</>}</div>
+      <div style={{ fontSize: 72, lineHeight: 1.02, fontWeight: 500, letterSpacing: '-0.035em' }}>{title ?? <>One designer<br />instead of three.</>}</div>
       <div style={{ marginTop: stats ? 22 : 26, marginLeft: 4 }}><Status /></div>
       {stats && <div style={{ display: 'flex', gap: 28, marginTop: 18, alignItems: 'baseline' }}>
         {STATS.map(([n, l]) => <span key={n} style={{ fontSize: 19, color: ink.soft }}><span style={{ color: ink.text, fontWeight: 500 }}>{n}</span> {l}</span>)}
@@ -312,11 +312,17 @@ function Plates() {
   );
 }
 
-export function LinkedInHaloUI({ preview }: { preview?: boolean }) {
+const HEADLINES: Record<string, { eyebrow: ReactNode; title: ReactNode }> = {
+  brief: { eyebrow: 'Product, website and pitch deck for AI startups', title: <>Just brief me<br />and I’ll ship.</> },
+  handoffs: { eyebrow: 'Product, website and pitch deck for AI startups', title: <>No handoffs.<br />Just me.</> },
+};
+
+export function LinkedInHaloUI({ preview, copy }: { preview?: boolean; copy?: keyof typeof HEADLINES }) {
+  const h = copy ? HEADLINES[copy] : undefined;
   return (
-    <div data-shot={`linkedin-halo-ui${preview ? '-preview' : ''}`} style={{ width: 1584, height: 396, background: ink.ground, position: 'relative', overflow: 'hidden', fontFamily: font, color: ink.text }}>
+    <div data-shot={`linkedin-halo-ui${copy ? '-' + copy : ''}${preview ? '-preview' : ''}`} style={{ width: 1584, height: 396, background: ink.ground, position: 'relative', overflow: 'hidden', fontFamily: font, color: ink.text }}>
       <DitherCanvas width={560} height={396} build={haloField} cell={3} halo={0.7} style={{ left: 0, top: 0 }} />
-      <LabeledBanner left={540} noStack />
+      <LabeledBanner left={540} noStack eyebrow={h?.eyebrow} title={h?.title} />
       <Plates />
       <DitherCanvas width={STACK.w} height={STACK.h} build={plateBeamField} cell={3} halo={0.7} style={{ left: STACK_LEFT, top: STACK_TOP }} />
       {preview && <div style={{ position: 'absolute', left: AVATAR.x - AVATAR.r, top: AVATAR.y - AVATAR.r, width: AVATAR.r * 2, height: AVATAR.r * 2, borderRadius: '50%', background: '#c9c9c9', border: '8px solid #fff', boxSizing: 'border-box' }} />}
@@ -651,6 +657,7 @@ export default function DitherKit() {
       <LinkedInDither variant="clean" />
       <LinkedInHaloUI />
       <LinkedInHaloUI preview />
+      {(['brief', 'handoffs'] as const).flatMap(c => [<LinkedInHaloUI key={c} copy={c} />, <LinkedInHaloUI key={c + 'p'} copy={c} preview />])}
       <LinkedInHalo stack />
       <LinkedInHalo stack={false} />
       <LinkedInHalo stack preview />
