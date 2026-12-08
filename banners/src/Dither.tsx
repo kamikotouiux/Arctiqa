@@ -150,23 +150,23 @@ const plateCorner = (i: number) => {
   return { x: STACK_LEFT + STACK.w / 2 - STACK.S, y: STACK_TOP + top + STACK.S / 2 + i * STACK.gap };
 };
 
-function Status() {
+function Status({ text }: { text?: ReactNode }) {
   return (
     <div style={{ display: 'flex', alignItems: 'center', gap: 12, fontSize: 24, color: ink.soft, letterSpacing: '-0.01em' }}>
       <span style={{ width: 10, height: 10, background: 'rgb(60, 220, 130)', boxShadow: '0 0 12px rgba(60, 220, 130, 0.7)' }} />
-      Available for new projects
+      {text ?? 'Available for new projects'}
     </div>
   );
 }
 
 const STATS = [['7+', 'years'], ['#1', 'on Product Hunt'], ['US · UK · EU', 'teams']];
 
-function LabeledBanner({ stats = false, labels = false, left = 484, noStack = false, eyebrow, title, titleSize = 72 }: { stats?: boolean; labels?: boolean; left?: number; noStack?: boolean; eyebrow?: ReactNode; title?: ReactNode; titleSize?: number }) {
+function LabeledBanner({ stats = false, labels = false, left = 484, noStack = false, eyebrow, title, titleSize = 72, status }: { status?: ReactNode; stats?: boolean; labels?: boolean; left?: number; noStack?: boolean; eyebrow?: ReactNode; title?: ReactNode; titleSize?: number }) {
   return <>
     <div style={{ position: 'absolute', left, top: 0, bottom: 0, width: 620, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
       <div style={{ fontSize: 24, color: ink.soft, marginBottom: 16, letterSpacing: '-0.01em' }}>{eyebrow ?? <>Design partner for AI &amp; SaaS startups</>}</div>
       <div style={{ fontSize: titleSize, lineHeight: 1.02, fontWeight: 500, letterSpacing: '-0.035em', whiteSpace: 'nowrap' }}>{title ?? <>One designer<br />instead of three.</>}</div>
-      <div style={{ marginTop: stats ? 22 : 26, marginLeft: 4 }}><Status /></div>
+      <div style={{ marginTop: stats ? 22 : 26, marginLeft: 4 }}><Status text={status} /></div>
       {stats && <div style={{ display: 'flex', gap: 28, marginTop: 18, alignItems: 'baseline' }}>
         {STATS.map(([n, l]) => <span key={n} style={{ fontSize: 19, color: ink.soft }}><span style={{ color: ink.text, fontWeight: 500 }}>{n}</span> {l}</span>)}
       </div>}
@@ -313,7 +313,8 @@ function Plates() {
 }
 
 const EYE = 'Product, website and pitch deck for AI startups';
-const HEADLINES: Record<string, { eyebrow: ReactNode; title: ReactNode; size?: number }> = {
+const HEADLINES: Record<string, { eyebrow: ReactNode; title: ReactNode; size?: number; status?: ReactNode }> = {
+  grow: { eyebrow: 'Product & Web Design', title: <>Are we<br />Good to Grow?</>, status: 'SaaS, AI, Startups, Software' },
   sealed: { eyebrow: EYE, title: <>Designed, sealed &amp; delivered<br />Good to grow</>, size: 46 },
   growforit: { eyebrow: EYE, title: <>Grow for it<br />Designed, sealed &amp; delivered</>, size: 46 },
   shipshape: { eyebrow: EYE, title: <>Shipshape<br />and good to grow</> },
@@ -327,7 +328,7 @@ export function LinkedInHaloUI({ preview, copy }: { preview?: boolean; copy?: ke
   return (
     <div data-shot={`linkedin-halo-ui${copy ? '-' + copy : ''}${preview ? '-preview' : ''}`} style={{ width: 1584, height: 396, background: ink.ground, position: 'relative', overflow: 'hidden', fontFamily: font, color: ink.text }}>
       <DitherCanvas width={560} height={396} build={haloField} cell={3} halo={0.7} style={{ left: 0, top: 0 }} />
-      <LabeledBanner left={540} noStack eyebrow={h?.eyebrow} title={h?.title} titleSize={h?.size} />
+      <LabeledBanner left={540} noStack eyebrow={h?.eyebrow} title={h?.title} titleSize={h?.size} status={h?.status} />
       <Plates />
       <DitherCanvas width={STACK.w} height={STACK.h} build={plateBeamField} cell={3} halo={0.7} style={{ left: STACK_LEFT, top: STACK_TOP }} />
       {preview && <div style={{ position: 'absolute', left: AVATAR.x - AVATAR.r, top: AVATAR.y - AVATAR.r, width: AVATAR.r * 2, height: AVATAR.r * 2, borderRadius: '50%', background: '#c9c9c9', border: '8px solid #fff', boxSizing: 'border-box' }} />}
@@ -662,7 +663,7 @@ export default function DitherKit() {
       <LinkedInDither variant="clean" />
       <LinkedInHaloUI />
       <LinkedInHaloUI preview />
-      {(['brief', 'handoffs', 'sealed', 'growforit'] as const).flatMap(c => [<LinkedInHaloUI key={c} copy={c} />, <LinkedInHaloUI key={c + 'p'} copy={c} preview />])}
+      {(['brief', 'handoffs', 'sealed', 'growforit', 'grow'] as const).flatMap(c => [<LinkedInHaloUI key={c} copy={c} />, <LinkedInHaloUI key={c + 'p'} copy={c} preview />])}
       <LinkedInHalo stack />
       <LinkedInHalo stack={false} />
       <LinkedInHalo stack preview />
