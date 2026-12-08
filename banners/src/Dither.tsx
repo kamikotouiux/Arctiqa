@@ -161,7 +161,18 @@ function Status({ text }: { text?: ReactNode }) {
 
 const STATS = [['7+', 'years'], ['#1', 'on Product Hunt'], ['US · UK · EU', 'teams']];
 
-function LabeledBanner({ stats = false, labels = false, left = 484, noStack = false, eyebrow, title, titleSize = 72, status }: { status?: ReactNode; stats?: boolean; labels?: boolean; left?: number; noStack?: boolean; eyebrow?: ReactNode; title?: ReactNode; titleSize?: number }) {
+function LabeledBanner({ stats = false, labels = false, left = 484, noStack = false, eyebrow, title, titleSize = 72, status, apple = false }: { apple?: boolean; status?: ReactNode; stats?: boolean; labels?: boolean; left?: number; noStack?: boolean; eyebrow?: ReactNode; title?: ReactNode; titleSize?: number }) {
+  if (apple) return (
+    // Apple-style hierarchy: small bold white eyebrow, heavy tight display headline, large regular grey support line.
+    <div style={{ position: 'absolute', left, top: 0, bottom: 0, width: 660, display: 'flex', flexDirection: 'column', justifyContent: 'center', fontFamily: "'Inter', system-ui, sans-serif", fontOpticalSizing: 'auto' }}>
+      <div style={{ fontSize: 26, fontWeight: 600, color: '#f5f5f7', letterSpacing: '-0.012em', marginBottom: 10 }}>{eyebrow}</div>
+      <div style={{ fontSize: titleSize, lineHeight: 1.04, fontWeight: 650, color: '#f5f5f7', letterSpacing: '-0.022em', whiteSpace: 'nowrap' }}>{title}</div>
+      <div style={{ marginTop: 22, display: 'flex', alignItems: 'center', gap: 12, fontSize: 26, fontWeight: 400, color: '#a1a1a6', letterSpacing: '-0.01em' }}>
+        <span style={{ width: 10, height: 10, borderRadius: 5, background: 'rgb(60, 220, 130)', boxShadow: '0 0 12px rgba(60, 220, 130, 0.7)' }} />
+        {status ?? 'Available for new projects'}
+      </div>
+    </div>
+  );
   return <>
     <div style={{ position: 'absolute', left, top: 0, bottom: 0, width: 620, display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
       <div style={{ fontSize: 24, color: ink.soft, marginBottom: 16, letterSpacing: '-0.01em' }}>{eyebrow ?? <>Design partner for AI &amp; SaaS startups</>}</div>
@@ -313,7 +324,8 @@ function Plates() {
 }
 
 const EYE = 'Product, website and pitch deck for AI startups';
-const HEADLINES: Record<string, { eyebrow: ReactNode; title: ReactNode; size?: number; status?: ReactNode }> = {
+const HEADLINES: Record<string, { eyebrow: ReactNode; title: ReactNode; size?: number; status?: ReactNode; apple?: boolean }> = {
+  growapple: { eyebrow: 'Product & Web Design', title: <>Are we<br />Good to Grow?</>, status: 'SaaS, AI, Startups, Software', size: 80, apple: true },
   grow: { eyebrow: 'Product & Web Design', title: <>Are we<br />Good to Grow?</>, status: 'SaaS, AI, Startups, Software' },
   sealed: { eyebrow: EYE, title: <>Designed, sealed &amp; delivered<br />Good to grow</>, size: 46 },
   growforit: { eyebrow: EYE, title: <>Grow for it<br />Designed, sealed &amp; delivered</>, size: 46 },
@@ -328,7 +340,7 @@ export function LinkedInHaloUI({ preview, copy }: { preview?: boolean; copy?: ke
   return (
     <div data-shot={`linkedin-halo-ui${copy ? '-' + copy : ''}${preview ? '-preview' : ''}`} style={{ width: 1584, height: 396, background: ink.ground, position: 'relative', overflow: 'hidden', fontFamily: font, color: ink.text }}>
       <DitherCanvas width={560} height={396} build={haloField} cell={3} halo={0.7} style={{ left: 0, top: 0 }} />
-      <LabeledBanner left={540} noStack eyebrow={h?.eyebrow} title={h?.title} titleSize={h?.size} status={h?.status} />
+      <LabeledBanner left={540} noStack eyebrow={h?.eyebrow} title={h?.title} titleSize={h?.size} status={h?.status} apple={h?.apple} />
       <Plates />
       <DitherCanvas width={STACK.w} height={STACK.h} build={plateBeamField} cell={3} halo={0.7} style={{ left: STACK_LEFT, top: STACK_TOP }} />
       {preview && <div style={{ position: 'absolute', left: AVATAR.x - AVATAR.r, top: AVATAR.y - AVATAR.r, width: AVATAR.r * 2, height: AVATAR.r * 2, borderRadius: '50%', background: '#c9c9c9', border: '8px solid #fff', boxSizing: 'border-box' }} />}
@@ -663,7 +675,7 @@ export default function DitherKit() {
       <LinkedInDither variant="clean" />
       <LinkedInHaloUI />
       <LinkedInHaloUI preview />
-      {(['brief', 'handoffs', 'sealed', 'growforit', 'grow'] as const).flatMap(c => [<LinkedInHaloUI key={c} copy={c} />, <LinkedInHaloUI key={c + 'p'} copy={c} preview />])}
+      {(['brief', 'handoffs', 'sealed', 'growforit', 'grow', 'growapple'] as const).flatMap(c => [<LinkedInHaloUI key={c} copy={c} />, <LinkedInHaloUI key={c + 'p'} copy={c} preview />])}
       <LinkedInHalo stack />
       <LinkedInHalo stack={false} />
       <LinkedInHalo stack preview />
